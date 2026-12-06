@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>StockNova — Product Management System</title>
+  <meta name="description" content="Production-grade SaaS Product & Inventory Management System powered by MySQL and Express.js.">
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="app-layout">
+    <!-- Sidebar Navigation -->
+    <aside class="sidebar" id="app-sidebar">
+      <div class="brand-wrapper">
+        <a href="#dashboard" class="brand-logo" onclick="navigateTo('dashboard'); return false;">
+          <div class="brand-icon-box">⚡</div>
+          <div class="brand-titles">
+            <h1>StockNova</h1>
+            <span class="badge-sub">Product Management System</span>
+          </div>
+        </a>
+        <button class="close-mobile-nav" onclick="toggleSidebar()" aria-label="Close navigation">&times;</button>
+      </div>
+
+      <nav class="nav-menu">
+        <a class="nav-link active" id="nav-dashboard" href="#dashboard" onclick="navigateTo('dashboard'); return false;">
+          <div class="nav-link-content">
+            <span class="nav-link-icon">📊</span>
+            <span>Dashboard</span>
+          </div>
+        </a>
+
+        <a class="nav-link" id="nav-products" href="#products" onclick="navigateTo('products'); return false;">
+          <div class="nav-link-content">
+            <span class="nav-link-icon">📦</span>
+            <span>All Products</span>
+          </div>
+          <span class="nav-badge" id="sidebar-product-count" style="display: none; background: rgba(99, 102, 241, 0.2); color: #818cf8;">0</span>
+        </a>
+
+        <a class="nav-link" id="nav-add-product" href="#add-product" onclick="navigateTo('add-product'); return false;">
+          <div class="nav-link-content">
+            <span class="nav-link-icon">➕</span>
+            <span>Add Product</span>
+          </div>
+        </a>
+
+        <a class="nav-link" id="nav-categories" href="#categories" onclick="navigateTo('categories'); return false;">
+          <div class="nav-link-content">
+            <span class="nav-link-icon">🏷️</span>
+            <span>Categories</span>
+          </div>
+        </a>
+
+        <a class="nav-link" id="nav-alerts" href="#alerts" onclick="navigateTo('alerts'); return false;">
+          <div class="nav-link-content">
+            <span class="nav-link-icon">⚠️</span>
+            <span>Stock Alerts</span>
+          </div>
+          <span class="nav-badge" id="sidebar-alert-badge" style="display: none;">0</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="db-status-card">
+          <div class="db-status-header">
+            <div class="status-indicator">
+              <span class="status-dot" id="db-status-dot"></span>
+              <span id="db-status-text">Checking MySQL...</span>
+            </div>
+            <button class="btn-retry-conn" id="btn-recheck-db" onclick="checkDatabaseHealth()">Check</button>
+          </div>
+          <div class="db-status-name" id="db-status-schema">Waiting for connection check</div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <main class="main-content">
+      <!-- Horizontal Content Topbar Header -->
+      <header class="topbar">
+        <div class="topbar-header-info">
+          <button class="mobile-menu-trigger" onclick="toggleSidebar()" aria-label="Toggle navigation">☰</button>
+          <div class="topbar-title">
+            <h2 id="page-heading">Dashboard</h2>
+            <p id="page-subheading">Overview of your catalog performance and inventory metrics</p>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button class="btn btn-secondary btn-sm" onclick="refreshCurrentView()">
+            <span>🔄</span> Refresh
+          </button>
+          <button class="btn btn-primary btn-sm" onclick="navigateTo('add-product')">
+            <span>➕</span> New Product
+          </button>
+        </div>
+      </header>
+
+      <!-- View Containers -->
+
+      <!-- 1. DASHBOARD VIEW -->
+      <div class="page-container view-section" id="view-dashboard">
+        <!-- 6 KPI Metric Cards -->
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-icon-box">📦</div>
+            <div class="kpi-info">
+              <span class="kpi-label">Total Products</span>
+              <span class="kpi-value" id="dash-total-products">—</span>
+              <span class="kpi-subtext">Catalog items</span>
+            </div>
+          </div>
+
+          <div class="kpi-card kpi-val">
+            <div class="kpi-icon-box">🔢</div>
+            <div class="kpi-info">
+              <span class="kpi-label">Total Units</span>
+              <span class="kpi-value" id="dash-total-units">—</span>
+              <span class="kpi-subtext">Cumulative inventory</span>
+            </div>
+          </div>
+
+          <div class="kpi-card kpi-in">
+            <div class="kpi-icon-box">₹</div>
+            <div class="kpi-info">
+              <span class="kpi-label">Inventory Value</span>
+              <span class="kpi-value" id="dash-total-val">—</span>
+              <span class="kpi-subtext">Price &times; Quantity</span>
+            </div>
+          </div>
+
+          <div class="kpi-card kpi-low">
+            <div class="kpi-icon-box">⚠️</div>
+            <div class="kpi-info">
+              <span class="kpi-label">Low Stock</span>
+              <span class="kpi-value" id="dash-low-stock">—</span>
+              <span class="kpi-subtext">&le; Reorder level</span>
+            </div>
+          </div>
+
+          <div class="kpi-card kpi-out">
+            <div class="kpi-icon-box">🚫</div>
+            <div class="kpi-info">
+              <span class="kpi-label">Out of Stock</span>
+              <span class="kpi-value" id="dash-out-stock">—</span>
+              <span class="kpi-subtext">0 units remaining</span>
+            </div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-icon-box">🏷️</div>
+            <div class="kpi-info">
+              <span class="kpi-label">Categories</span>
+              <span class="kpi-value" id="dash-total-categories">—</span>
+              <span class="kpi-subtext">Active departments</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Quick Actions Bar -->
+        <div class="quick-actions-bar">
+          <div class="quick-actions-text">
+            <h3>Quick Inventory Actions</h3>
+            <p>Direct shortcuts for common inventory administrative tasks</p>
+          </div>
+          <div class="quick-actions-btns">
+            <button class="btn btn-primary" onclick="navigateTo('add-product')">➕ Add New Product</button>
+            <button class="btn btn-secondary" onclick="navigateTo('categories')">🏷️ Manage Categories</button>
+            <button class="btn btn-secondary" onclick="navigateTo('alerts')">⚠️ Review Stock Alerts</button>
+          </div>
+        </div>
+
+        <!-- Charts Grid (Stock Status Distribution & Category-wise Inventory) -->
+        <div class="charts-grid">
+          <!-- Chart 1: Stock Status Distribution -->
+          <div class="chart-card">
+            <div class="chart-card-header">
+              <div class="chart-card-title">
+                <span>📊</span> Stock Status Distribution
+              </div>
+            </div>
+            <div class="dist-bar-wrapper">
+              <div class="dist-bar">
+                <div class="dist-segment seg-in" id="dist-seg-in" style="width: 0%;" title="In Stock"></div>
+                <div class="dist-segment seg-low" id="dist-seg-low" style="width: 0%;" title="Low Stock"></div>
+                <div class="dist-segment seg-out" id="dist-seg-out" style="width: 0%;" title="Out of Stock"></div>
+              </div>
+              <div class="dist-legend">
+                <div class="dist-legend-item">
+                  <span class="dist-legend-dot" style="background: var(--stock-in);"></span>
+                  <span>In Stock: <strong id="dist-in-num">—</strong></span>
+                </div>
+                <div class="dist-legend-item">
+                  <span class="dist-legend-dot" style="background: var(--stock-low);"></span>
+                  <span>Low Stock: <strong id="dist-low-num">—</strong></span>
+                </div>
+                <div class="dist-legend-item">
+                  <span class="dist-legend-dot" style="background: var(--stock-out);"></span>
+                  <span>Out of Stock: <strong id="dist-out-num">—</strong></span>
+                </div>
+              </div>
+            </div>
+            <p style="font-size: 0.8rem; color: var(--text-dim); margin-top: 0.5rem;">
+              Calculated dynamically from live MySQL unit counts versus configured reorder levels.
+            </p>
+          </div>
+
+          <!-- Chart 2: Category-wise Units Breakdown -->
+          <div class="chart-card">
+            <div class="chart-card-header">
+              <div class="chart-card-title">
+                <span>🏷️</span> Category Inventory Units
+              </div>
+            </div>
+            <div class="cat-breakdown-list" id="cat-breakdown-container">
+              <!-- Dynamically populated category progress bars -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Recent Products Summary Table -->
+        <div class="table-card">
+          <div class="table-card-header">
+            <div class="table-title-group">
+              <h3>Recently Added Products</h3>
+            </div>
+            <button class="btn btn-secondary btn-sm" onclick="navigateTo('products')">View All &rarr;</button>
+          </div>
+          <div class="table-responsive-wrapper">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Product ID</th>
+                  <th>Product Name</th>
+                  <th>Category</th>
+                  <th>Price (₹)</th>
+                  <th>Quantity</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="dash-recent-table-body">
+                <!-- Dynamically populated -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. ALL PRODUCTS VIEW -->
+      <div class="page-container view-section" id="view-products" style="display: none;">
+        <!-- Filter and Search Bar -->
+        <div class="controls-card">
+          <div class="search-box-wrapper">
+            <span class="search-icon-pos">🔍</span>
+            <input type="text" id="products-search-input" class="search-input-field" placeholder="Search by product name, category, or ID...">
+            <button class="clear-search-btn" id="btn-clear-search" onclick="clearSearch()" title="Clear search">&times;</button>
+          </div>
+
+          <div class="filters-group">
+            <select id="products-category-filter" class="custom-select" onchange="fetchProducts()">
+              <option value="All">All Categories</option>
+            </select>
+
+            <select id="products-status-filter" class="custom-select" onchange="fetchProducts()">
+              <option value="all">All Stock Statuses</option>
+              <option value="in">In Stock</option>
+              <option value="low">Low Stock (≤ Reorder)</option>
+              <option value="out">Out of Stock</option>
+              <option value="alerts">All Alerts</option>
+            </select>
+
+            <button class="btn btn-secondary btn-sm" onclick="fetchProducts()" title="Refresh products">
+              🔄 Refresh
+            </button>
+          </div>
+        </div>
+
+        <!-- Products Table Card -->
+        <div class="table-card">
+          <div class="table-card-header">
+            <div class="table-title-group">
+              <h3>Catalog Products</h3>
+              <span class="count-pill" id="products-count-badge">0 items</span>
+            </div>
+          </div>
+
+          <div class="table-responsive-wrapper">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Product ID</th>
+                  <th>Product Name</th>
+                  <th>Category</th>
+                  <th>Price (₹)</th>
+                  <th>Quantity</th>
+                  <th>Reorder Level</th>
+                  <th>Stock Status</th>
+                  <th style="text-align: right;">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="all-products-table-body">
+                <!-- Dynamically populated rows -->
+              </tbody>
+            </table>
+
+            <!-- Loading Indicator -->
+            <div id="products-loading" class="loading-indicator" style="display: none;">
+              <div class="spinner"></div>
+              <span>Loading products from database...</span>
+            </div>
+
+            <!-- Empty State -->
+            <div id="products-empty-state" class="empty-box" style="display: none;">
+              <div class="empty-box-icon">📦</div>
+              <h4>No Products Found</h4>
+              <p>No products match your current search query or filter selection.</p>
+              <button class="btn btn-primary btn-sm" onclick="navigateTo('add-product')">Add New Product</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. ADD PRODUCT VIEW -->
+      <div class="page-container view-section" id="view-add-product" style="display: none;">
+        <div class="form-card">
+          <div class="form-card-header">
+            <h3>Add New Product</h3>
+            <p>Create a catalog entry. Product ID is auto-generated by MySQL.</p>
+          </div>
+
+          <form id="add-product-form" onsubmit="handleAddProductSubmit(event)">
+            <div class="form-grid">
+              <div class="form-group">
+                <label class="form-label" for="add-prod-name">Product Name <span class="req">*</span></label>
+                <input type="text" id="add-prod-name" class="form-control" maxlength="45" placeholder="e.g. Dell UltraSharp 27-inch 4K Monitor" required>
+                <span class="form-error" id="error-add-name"></span>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="add-prod-category">
+                  Category of Product <span class="req">*</span>
+                  <a href="#categories" onclick="navigateTo('categories'); return false;" style="font-size: 0.78rem; color: #818cf8; text-decoration: none;">+ Manage categories</a>
+                </label>
+                <select id="add-prod-category" class="custom-select form-control" required>
+                  <option value="">-- Select Category --</option>
+                </select>
+                <span class="form-error" id="error-add-category"></span>
+              </div>
+
+              <div class="form-row-2">
+                <div class="form-group">
+                  <label class="form-label" for="add-prod-price">Price in INR (₹) <span class="req">*</span></label>
+                  <input type="number" id="add-prod-price" class="form-control" step="1" min="1" placeholder="e.g. 2499" required>
+                  <span class="form-error" id="error-add-price"></span>
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label" for="add-prod-qty">Quantity in Units <span class="req">*</span></label>
+                  <input type="number" id="add-prod-qty" class="form-control" min="0" step="1" placeholder="e.g. 50" required>
+                  <span class="form-error" id="error-add-qty"></span>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="add-prod-reorder">Reorder Level Threshold <span class="req">*</span></label>
+                <input type="number" id="add-prod-reorder" class="form-control" min="0" step="1" placeholder="e.g. 10" required>
+                <span class="form-help">When Quantity is at or below this threshold, Low Stock alert is triggered.</span>
+                <span class="form-error" id="error-add-reorder"></span>
+              </div>
+
+              <div class="form-actions">
+                <button type="button" class="btn btn-secondary" onclick="navigateTo('products')">Cancel</button>
+                <button type="submit" class="btn btn-primary" id="btn-submit-add">Create Product</button>
+              </div>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <!-- 4. EDIT PRODUCT VIEW -->
+      <div class="page-container view-section" id="view-edit-product" style="display: none;">
+        <div class="form-card">
+          <div class="form-card-header">
+            <h3>Edit Product <span id="edit-prod-id-badge" style="color: #818cf8; font-family: monospace;">#0</span></h3>
+            <p>Update product information while preserving database integrity.</p>
+          </div>
+
+          <form id="edit-product-form" onsubmit="handleEditProductSubmit(event)">
+            <input type="hidden" id="edit-prod-id" value="">
+            <div class="form-grid">
+              <div class="form-group">
+                <label class="form-label" for="edit-prod-name">Product Name <span class="req">*</span></label>
+                <input type="text" id="edit-prod-name" class="form-control" maxlength="45" required>
+                <span class="form-error" id="error-edit-name"></span>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="edit-prod-category">Category of Product <span class="req">*</span></label>
+                <select id="edit-prod-category" class="custom-select form-control" required>
+                  <option value="">-- Select Category --</option>
+                </select>
+                <span class="form-error" id="error-edit-category"></span>
+              </div>
+
+              <div class="form-row-2">
+                <div class="form-group">
+                  <label class="form-label" for="edit-prod-price">Price in INR (₹) <span class="req">*</span></label>
+                  <input type="number" id="edit-prod-price" class="form-control" step="1" min="1" required>
+                  <span class="form-error" id="error-edit-price"></span>
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label" for="edit-prod-qty">Quantity in Units <span class="req">*</span></label>
+                  <input type="number" id="edit-prod-qty" class="form-control" min="0" step="1" required>
+                  <span class="form-error" id="error-edit-qty"></span>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="edit-prod-reorder">Reorder Level Threshold <span class="req">*</span></label>
+                <input type="number" id="edit-prod-reorder" class="form-control" min="0" step="1" required>
+                <span class="form-help">Automated alert activates when Quantity &le; Reorder Level.</span>
+                <span class="form-error" id="error-edit-reorder"></span>
+              </div>
+
+              <div class="form-actions">
+                <button type="button" class="btn btn-secondary" onclick="navigateTo('products')">Cancel</button>
+                <button type="submit" class="btn btn-primary" id="btn-submit-edit">Save Changes</button>
+              </div>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <!-- 5. CATEGORIES VIEW -->
+      <div class="page-container view-section" id="view-categories" style="display: none;">
+        <div class="categories-layout">
+          <!-- Add Category Form Card -->
+          <div class="form-card" style="margin: 0; max-width: 100%;">
+            <div class="form-card-header">
+              <h3>Add Category</h3>
+              <p>Add unique product department classifications.</p>
+            </div>
+
+            <form id="add-category-form" onsubmit="handleAddCategorySubmit(event)">
+              <div class="form-grid">
+                <div class="form-group">
+                  <label class="form-label" for="new-category-name">Category Name <span class="req">*</span></label>
+                  <input type="text" id="new-category-name" class="form-control" maxlength="45" placeholder="e.g. Networking, Storage" required>
+                  <span class="form-error" id="error-add-cat-name"></span>
+                </div>
+
+                <div class="form-actions" style="margin-top: 0.5rem; padding-top: 1rem;">
+                  <button type="submit" class="btn btn-primary" id="btn-submit-cat" style="width: 100%;">Add Category</button>
+                </div>
+              </div>
+            </form>
+          </div>
+
+          <!-- Existing Categories List -->
+          <div class="table-card">
+            <div class="table-card-header">
+              <div class="table-title-group">
+                <h3>Active Categories</h3>
+                <span class="count-pill" id="categories-count-badge">0</span>
+              </div>
+              <button class="btn btn-secondary btn-sm" onclick="fetchCategories()">🔄 Refresh</button>
+            </div>
+
+            <div style="padding: 1.5rem;">
+              <div class="category-items-grid" id="categories-grid-container">
+                <!-- Dynamically populated cards -->
+              </div>
+
+              <div id="categories-empty-state" class="empty-box" style="display: none;">
+                <div class="empty-box-icon">🏷️</div>
+                <h4>No Categories Yet</h4>
+                <p>Create your first category using the form on the left.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 6. STOCK ALERTS VIEW -->
+      <div class="page-container view-section" id="view-alerts" style="display: none;">
+        <div class="table-card">
+          <div class="table-card-header">
+            <div class="table-title-group">
+              <h3>Stock Alerts (Restock Attention Required)</h3>
+              <span class="count-pill" id="alerts-count-badge" style="background: rgba(239, 68, 68, 0.2); color: #f87171;">0 alerts</span>
+            </div>
+            <div class="filters-group">
+              <select id="alerts-type-filter" class="custom-select" onchange="renderStockAlertsTable()">
+                <option value="all">All Alerts (Out + Low)</option>
+                <option value="out">Out of Stock (0 units)</option>
+                <option value="low">Low Stock (&le; Reorder Level)</option>
+              </select>
+              <button class="btn btn-secondary btn-sm" onclick="fetchStockAlerts()">🔄 Refresh</button>
+            </div>
+          </div>
+
+          <div class="table-responsive-wrapper">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Product ID</th>
+                  <th>Product Name</th>
+                  <th>Category</th>
+                  <th>Current Quantity</th>
+                  <th>Reorder Level</th>
+                  <th>Alert Severity</th>
+                  <th style="text-align: right;">Action</th>
+                </tr>
+              </thead>
+              <tbody id="alerts-table-body">
+                <!-- Dynamically populated rows -->
+              </tbody>
+            </table>
+
+            <!-- Empty State for Alerts -->
+            <div id="alerts-empty-state" class="empty-box" style="display: none;">
+              <div class="empty-box-icon">🎉</div>
+              <h4>All Stock Levels Healthy!</h4>
+              <p>There are no low-stock or out-of-stock items requiring attention right now.</p>
+              <button class="btn btn-secondary btn-sm" onclick="navigateTo('products')">View Product Catalog</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </main>
+  </div>
+
+  <!-- Reusable Confirmation Dialog Modal -->
+  <div class="modal-backdrop" id="confirm-modal">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="confirm-modal-title">Confirm Action</h3>
+        <button class="modal-close" onclick="closeConfirmModal()">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p id="confirm-modal-message" style="color: var(--text-muted); line-height: 1.5;"></p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="closeConfirmModal()">Cancel</button>
+        <button class="btn btn-danger" id="confirm-modal-action-btn">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Rename Category Modal -->
+  <div class="modal-backdrop" id="rename-category-modal">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3>Rename Category</h3>
+        <button class="modal-close" onclick="closeRenameCategoryModal()">&times;</button>
+      </div>
+      <form id="rename-category-form" onsubmit="handleRenameCategorySubmit(event)">
+        <input type="hidden" id="rename-cat-id" value="">
+        <div class="modal-body">
+          <div class="form-group">
+            <label class="form-label" for="rename-cat-input">New Category Name <span class="req">*</span></label>
+            <input type="text" id="rename-cat-input" class="form-control" maxlength="45" required>
+            <span class="form-error" id="error-rename-cat"></span>
+            <small style="color: var(--text-dim); font-size: 0.76rem;">All products assigned to this category will be automatically updated.</small>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="closeRenameCategoryModal()">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="btn-submit-rename-cat">Rename</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Shelf Container -->
+  <div class="toast-shelf" id="toast-shelf"></div>
+
+  <script src="js/config.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

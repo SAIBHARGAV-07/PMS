@@ -1,0 +1,24 @@
+{
+  "name": "product-management-system",
+  "version": "1.0.0",
+  "description": "Professional Product Management System with Node.js, Express, MySQL, HTML, and CSS",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node --test",
+    "build:frontend": "node scripts/build-frontend.js"
+  },
+  "engines": {
+    "node": ">=18.11"
+  },
+  "keywords": ["inventory", "product-management", "express", "mysql"],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "mysql2": "^3.12.0"
+  }
+}
