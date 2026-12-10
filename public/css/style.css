@@ -87,6 +87,10 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+body.auth-pending {
+  visibility: hidden;
+}
+
 /* App Shell Layout */
 .app-layout {
   display: flex;

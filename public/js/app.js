@@ -17,13 +17,29 @@ const state = {
 
 const API_BASE_URL = String(window.STOCKNOVA_CONFIG && window.STOCKNOVA_CONFIG.apiBaseUrl || '')
   .replace(/\/+$/, '');
+let csrfToken = null;
+let authenticationReady = false;
 
 async function apiRequest(path, options = {}) {
   let response;
+  const method = String(options.method || 'GET').toUpperCase();
+  const headers = new Headers(options.headers || {});
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(method) && csrfToken) {
+    headers.set('X-CSRF-Token', csrfToken);
+  }
   try {
-    response = await fetch(`${API_BASE_URL}${path}`, options);
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      ...options,
+      method,
+      headers,
+      credentials: 'include'
+    });
   } catch {
     throw new Error('Unable to reach the StockNova API. Check the backend connection and API URL.');
+  }
+
+  if (response.status === 401 && window.location.pathname !== '/login.html') {
+    window.location.replace('/login.html');
   }
 
   let result;
@@ -1001,11 +1017,41 @@ function renderStockAlertsTable() {
   });
 }
 
+async function logout() {
+  try {
+    await apiRequest('/api/auth/logout', { method: 'POST' });
+  } catch (error) {
+    showToast(error.message || 'Unable to log out cleanly.', 'error');
+  } finally {
+    csrfToken = null;
+    window.location.replace('/login.html');
+  }
+}
+
 // ---------------------------------------------------------------------
 // 10. INITIALIZATION
 // ---------------------------------------------------------------------
 
-window.addEventListener('DOMContentLoaded', () => {
+window.addEventListener('DOMContentLoaded', async () => {
+  try {
+    const session = await apiRequest('/api/auth/status');
+    if (!session.authenticated || !session.csrfToken) {
+      window.location.replace('/login.html');
+      return;
+    }
+    csrfToken = session.csrfToken;
+    authenticationReady = true;
+    document.body.classList.remove('auth-pending');
+    const expiresInMs = Number(session.expiresAt) * 1000 - Date.now();
+    if (Number.isFinite(expiresInMs) && expiresInMs > 0) {
+      window.setTimeout(() => window.location.replace('/login.html'), expiresInMs);
+    }
+  } catch (error) {
+    document.body.classList.remove('auth-pending');
+    showToast(error.message || 'Unable to verify your administrator session.', 'error');
+    return;
+  }
+
   // Check MySQL connectivity
   checkDatabaseHealth();
 
@@ -1019,6 +1065,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
 // Support back/forward browser history
 window.addEventListener('hashchange', () => {
+  if (!authenticationReady) return;
   const hash = window.location.hash.slice(1) || 'dashboard';
   if (hash !== state.currentView) {
     navigateTo(hash);

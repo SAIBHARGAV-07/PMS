@@ -11,7 +11,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
 </head>
-<body>
+<body class="auth-pending">
   <div class="app-layout">
     <!-- Sidebar Navigation -->
     <aside class="sidebar" id="app-sidebar">
@@ -96,6 +96,9 @@
           </button>
           <button class="btn btn-primary btn-sm" onclick="navigateTo('add-product')">
             <span>➕</span> New Product
+          </button>
+          <button class="btn btn-secondary btn-sm" type="button" onclick="logout()">
+            Log out
           </button>
         </div>
       </header>

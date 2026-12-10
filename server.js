@@ -3,6 +3,7 @@ const express = require('express');
 const cors = require('cors');
 const pool = require('./db');
 const { initDB } = require('./init_db');
+const auth = require('./auth');
 
 const app = express();
 const MAX_NAME_LENGTH = 45;
@@ -10,6 +11,7 @@ const MAX_INTEGER_VALUE = 2147483647;
 const isProduction = process.env.NODE_ENV === 'production';
 
 app.disable('x-powered-by');
+app.set('trust proxy', process.env.TRUST_PROXY === '1' ? 1 : false);
 
 function getAllowedOrigins() {
   const configuredOrigins = (process.env.CORS_ORIGINS || '')
@@ -37,36 +39,35 @@ app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('X-Frame-Options', 'DENY');
+  if (req.path.startsWith('/api/')) {
+    res.setHeader('Cache-Control', 'no-store');
+  }
   next();
 });
 
 app.use(cors({
   origin(origin, callback) {
-    if (!origin || allowedOrigins.has(origin)) {
+    if (!origin || auth.isAllowedOrigin(origin, allowedOrigins)) {
       callback(null, true);
       return;
-    }
-
-    if (!isProduction) {
-      try {
-        const hostname = new URL(origin).hostname;
-        if (hostname === 'localhost' || hostname === '127.0.0.1') {
-          callback(null, true);
-          return;
-        }
-      } catch {
-        // Invalid origins are rejected below.
-      }
     }
 
     const error = new Error('Origin is not allowed');
     error.status = 403;
     callback(error);
   },
+  credentials: true,
   optionsSuccessStatus: 204
 }));
 app.use(express.json({ limit: '20kb' }));
 app.use(express.urlencoded({ extended: false, limit: '20kb' }));
+auth.registerAuthRoutes(app, allowedOrigins);
+
+app.use(
+  ['/api/dashboard', '/api/products', '/api/categories'],
+  auth.authenticate,
+  (req, res, next) => auth.requireCsrf(req, res, next, allowedOrigins)
+);
 
 function asyncRoute(handler) {
   return (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
@@ -196,6 +197,65 @@ async function withTransaction(work) {
   } finally {
     connection.release();
   }
+}
+
+async function createProductRecord(data) {
+  return withTransaction(async connection => {
+    const [existing] = await connection.query(
+      'SELECT `product_id` FROM `product_details` WHERE LOWER(TRIM(`product_name`)) = LOWER(?)',
+      [data.productName]
+    );
+    if (existing.length) {
+      return { duplicate: true };
+    }
+
+    await connection.query('INSERT IGNORE INTO `categories` (`name`) VALUES (?)', [data.category]);
+    const [insert] = await connection.query(
+      `INSERT INTO \`product_details\`
+        (\`product_name\`, \`category\`, \`price\`, \`quantity\`, \`reorder_level\`)
+        VALUES (?, ?, ?, ?, ?)`,
+      [data.productName, data.category, data.price, data.quantity, data.reorderLevel]
+    );
+    const [rows] = await connection.query(
+      'SELECT * FROM `product_details` WHERE `product_id` = ?',
+      [insert.insertId]
+    );
+    return { product: formatProduct(rows[0]), productId: insert.insertId };
+  });
+}
+
+async function updateProductRecord(id, data) {
+  return withTransaction(async connection => {
+    const [current] = await connection.query(
+      'SELECT `product_id` FROM `product_details` WHERE `product_id` = ? FOR UPDATE',
+      [id]
+    );
+    if (!current.length) {
+      return { missing: true };
+    }
+
+    const [duplicate] = await connection.query(
+      'SELECT `product_id` FROM `product_details` WHERE LOWER(TRIM(`product_name`)) = LOWER(?) AND `product_id` <> ?',
+      [data.productName, id]
+    );
+    if (duplicate.length) {
+      return { duplicate: true };
+    }
+
+    await connection.query('INSERT IGNORE INTO `categories` (`name`) VALUES (?)', [data.category]);
+    await connection.query(
+      `UPDATE \`product_details\`
+       SET \`product_name\` = ?, \`category\` = ?, \`price\` = ?,
+           \`quantity\` = ?, \`reorder_level\` = ?
+       WHERE \`product_id\` = ?`,
+      [data.productName, data.category, data.price, data.quantity, data.reorderLevel, id]
+    );
+    const [rows] = await connection.query(
+      'SELECT * FROM `product_details` WHERE `product_id` = ?',
+      [id]
+    );
+    return { product: formatProduct(rows[0]) };
+  });
 }
 
 function sendError(res, error) {
@@ -387,28 +447,7 @@ app.post('/api/products', asyncRoute(async (req, res) => {
     return res.status(400).json({ success: false, message: 'Validation failed.', errors });
   }
 
-  const result = await withTransaction(async connection => {
-    const [existing] = await connection.query(
-      'SELECT `product_id` FROM `product_details` WHERE LOWER(TRIM(`product_name`)) = LOWER(?)',
-      [data.productName]
-    );
-    if (existing.length) {
-      return { duplicate: true };
-    }
-
-    await connection.query('INSERT IGNORE INTO `categories` (`name`) VALUES (?)', [data.category]);
-    const [insert] = await connection.query(
-      `INSERT INTO \`product_details\`
-        (\`product_name\`, \`category\`, \`price\`, \`quantity\`, \`reorder_level\`)
-        VALUES (?, ?, ?, ?, ?)`,
-      [data.productName, data.category, data.price, data.quantity, data.reorderLevel]
-    );
-    const [rows] = await connection.query(
-      'SELECT * FROM `product_details` WHERE `product_id` = ?',
-      [insert.insertId]
-    );
-    return { product: formatProduct(rows[0]) };
-  });
+  const result = await createProductRecord(data);
 
   if (result.duplicate) {
     return res.status(409).json({
@@ -433,37 +472,7 @@ app.put('/api/products/:id', asyncRoute(async (req, res) => {
     return res.status(400).json({ success: false, message: 'Validation failed.', errors });
   }
 
-  const result = await withTransaction(async connection => {
-    const [current] = await connection.query(
-      'SELECT `product_id` FROM `product_details` WHERE `product_id` = ? FOR UPDATE',
-      [id]
-    );
-    if (!current.length) {
-      return { missing: true };
-    }
-
-    const [duplicate] = await connection.query(
-      'SELECT `product_id` FROM `product_details` WHERE LOWER(TRIM(`product_name`)) = LOWER(?) AND `product_id` <> ?',
-      [data.productName, id]
-    );
-    if (duplicate.length) {
-      return { duplicate: true };
-    }
-
-    await connection.query('INSERT IGNORE INTO `categories` (`name`) VALUES (?)', [data.category]);
-    await connection.query(
-      `UPDATE \`product_details\`
-       SET \`product_name\` = ?, \`category\` = ?, \`price\` = ?,
-           \`quantity\` = ?, \`reorder_level\` = ?
-       WHERE \`product_id\` = ?`,
-      [data.productName, data.category, data.price, data.quantity, data.reorderLevel, id]
-    );
-    const [rows] = await connection.query(
-      'SELECT * FROM `product_details` WHERE `product_id` = ?',
-      [id]
-    );
-    return { product: formatProduct(rows[0]) };
-  });
+  const result = await updateProductRecord(id, data);
 
   if (result.missing) {
     return res.status(404).json({ success: false, message: 'Product not found.' });
@@ -654,9 +663,152 @@ app.use('/api', (req, res) => {
   res.status(404).json({ success: false, message: 'API endpoint not found.' });
 });
 
-app.use(express.static(path.join(__dirname, 'public')));
-app.get(/.*/, (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'index.html'));
+const legacyProducts = express.Router();
+legacyProducts.use(
+  auth.authenticate,
+  (req, res, next) => auth.requireCsrf(req, res, next, allowedOrigins)
+);
+
+legacyProducts.get('/', asyncRoute(async (req, res) => {
+  const [rows] = await pool.query(
+    'SELECT * FROM `product_details` ORDER BY `product_id` ASC'
+  );
+  res.json(rows);
+}));
+
+legacyProducts.get('/:id', asyncRoute(async (req, res) => {
+  const id = parseId(req.params.id);
+  if (id === null) {
+    return res.status(400).json({ success: false, message: 'Product ID must be a positive integer.' });
+  }
+  const [rows] = await pool.query(
+    'SELECT * FROM `product_details` WHERE `product_id` = ?',
+    [id]
+  );
+  if (!rows.length) {
+    return res.status(404).json({ success: false, message: 'Product not found.' });
+  }
+  return res.json(rows[0]);
+}));
+
+legacyProducts.post('/', asyncRoute(async (req, res) => {
+  const body = req.body || {};
+  const { errors, data } = validateProductPayload({
+    productName: body.product_name,
+    categoryOfProduct: body.category,
+    priceOfProducts: body.price,
+    quantity: body.quantity,
+    reorderLevel: body.reorder_level
+  });
+  if (Object.keys(errors).length) {
+    return res.status(400).json({ success: false, message: 'Validation failed.', errors });
+  }
+
+  const result = await createProductRecord(data);
+
+  if (result.duplicate) {
+    return res.status(409).json({ success: false, message: 'A product with this name already exists.' });
+  }
+  return res.status(201).json({
+    success: true,
+    message: 'Product added successfully.',
+    product_id: result.productId
+  });
+}));
+
+legacyProducts.put('/:id', asyncRoute(async (req, res) => {
+  const id = parseId(req.params.id);
+  if (id === null) {
+    return res.status(400).json({ success: false, message: 'Product ID must be a positive integer.' });
+  }
+  const body = req.body || {};
+  const { errors, data } = validateProductPayload({
+    productName: body.product_name,
+    categoryOfProduct: body.category,
+    priceOfProducts: body.price,
+    quantity: body.quantity,
+    reorderLevel: body.reorder_level
+  });
+  if (Object.keys(errors).length) {
+    return res.status(400).json({ success: false, message: 'Validation failed.', errors });
+  }
+
+  const result = await updateProductRecord(id, data);
+
+  if (result.missing) {
+    return res.status(404).json({ success: false, message: 'Product not found.' });
+  }
+  if (result.duplicate) {
+    return res.status(409).json({ success: false, message: 'Another product with this name already exists.' });
+  }
+  return res.json({ success: true, message: 'Product updated successfully.' });
+}));
+
+legacyProducts.delete('/:id', asyncRoute(async (req, res) => {
+  const id = parseId(req.params.id);
+  if (id === null) {
+    return res.status(400).json({ success: false, message: 'Product ID must be a positive integer.' });
+  }
+  const [result] = await pool.query(
+    'DELETE FROM `product_details` WHERE `product_id` = ?',
+    [id]
+  );
+  if (result.affectedRows === 0) {
+    return res.status(404).json({ success: false, message: 'Product not found.' });
+  }
+  return res.json({ success: true, message: 'Product deleted successfully.' });
+}));
+
+legacyProducts.all('*', (req, res) => {
+  res.status(405).json({ success: false, message: 'Method not allowed.' });
+});
+app.use('/products', legacyProducts);
+
+const publicDirectory = path.join(__dirname, 'public');
+const staticFiles = express.static(publicDirectory, { index: false });
+app.use((req, res, next) => {
+  if (path.extname(req.path).toLowerCase() === '.html') {
+    return next();
+  }
+  return staticFiles(req, res, next);
+});
+
+app.get(['/login', '/login.html'], auth.optionalAuthentication, (req, res) => {
+  if (req.auth) {
+    return res.redirect('/');
+  }
+  return res.sendFile(path.join(publicDirectory, 'login.html'));
+});
+
+app.get(['/', '/index.html'], auth.optionalAuthentication, (req, res) => {
+  if (!req.auth) {
+    return res.redirect('/login.html');
+  }
+  return res.sendFile(path.join(publicDirectory, 'index.html'));
+});
+
+const legacyPageViews = new Map([
+  ['/list.html', 'products'],
+  ['/listone.html', 'products'],
+  ['/insert.html', 'add-product'],
+  ['/update.html', 'products'],
+  ['/delete.html', 'products']
+]);
+app.get(Array.from(legacyPageViews.keys()), auth.optionalAuthentication, (req, res) => {
+  if (!req.auth) {
+    return res.redirect('/login.html');
+  }
+  return res.redirect(`/#${legacyPageViews.get(req.path.toLowerCase())}`);
+});
+
+app.get('*', auth.optionalAuthentication, (req, res) => {
+  if (path.extname(req.path)) {
+    return res.status(404).send('Not found.');
+  }
+  if (!req.auth) {
+    return res.redirect('/login.html');
+  }
+  return res.sendFile(path.join(publicDirectory, 'index.html'));
 });
 
 app.use((error, req, res, next) => {

@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Administrator sign in for StockNova inventory management.">
+  <title>Administrator Sign In — StockNova</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/login.css">
+</head>
+<body class="login-page">
+  <main class="login-shell">
+    <section class="login-intro" aria-label="StockNova introduction">
+      <a class="login-brand" href="login.html">
+        <span class="brand-icon-box" aria-hidden="true">⚡</span>
+        <span>StockNova</span>
+      </a>
+      <div class="login-intro-copy">
+        <span class="login-eyebrow">Inventory control, with clarity</span>
+        <h1>Your stock.<br>In good hands.</h1>
+        <p>Sign in to manage products, keep categories organized, and stay ahead of stock alerts.</p>
+      </div>
+      <div class="login-intro-footer">
+        <span class="intro-status-dot"></span>
+        Private administrator access
+      </div>
+    </section>
+
+    <section class="login-panel" aria-labelledby="login-title">
+      <div class="login-panel-heading">
+        <span class="login-panel-icon" aria-hidden="true">↗</span>
+        <p class="login-eyebrow">Welcome back</p>
+        <h2 id="login-title">Administrator sign in</h2>
+        <p>Use your configured StockNova administrator credentials.</p>
+      </div>
+
+      <form id="login-form" class="login-form">
+        <div class="form-group">
+          <label for="username">Administrator username</label>
+          <input id="username" name="username" type="text" autocomplete="username" maxlength="64" required autofocus>
+        </div>
+        <div class="form-group">
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" maxlength="72" required>
+        </div>
+        <p id="login-error" class="login-error" role="alert" aria-live="polite"></p>
+        <button id="login-submit" class="login-submit" type="submit">
+          <span>Sign in securely</span>
+          <span aria-hidden="true">→</span>
+        </button>
+      </form>
+
+      <p class="login-security-note">
+        <span aria-hidden="true">🔒</span>
+        Your session is protected by a short-lived, secure administrator cookie.
+      </p>
+    </section>
+  </main>
+  <script src="js/config.js"></script>
+  <script src="js/login.js"></script>
+</body>
+</html>

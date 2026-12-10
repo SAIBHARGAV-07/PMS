@@ -29,4 +29,19 @@ fs.writeFileSync(
   `window.STOCKNOVA_CONFIG = Object.freeze({ apiBaseUrl: ${JSON.stringify(apiBaseUrl.replace(/\/+$/, ''))} });\n`
 );
 
+const legacyPageViews = {
+  'list.html': 'products',
+  'listOne.html': 'products',
+  'insert.html': 'add-product',
+  'update.html': 'products',
+  'delete.html': 'products'
+};
+for (const [fileName, view] of Object.entries(legacyPageViews)) {
+  const destination = path.join(outputDirectory, fileName);
+  fs.writeFileSync(
+    destination,
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/#${view}"><title>StockNova</title></head><body><script>window.location.replace('/#${view}');</script></body></html>\n`
+  );
+}
+
 console.log(`Static frontend built in dist/ with API base URL ${parsedApiUrl.origin}.`);
